@@ -3,9 +3,9 @@
 #
 # !!! RELEASE-TRIGGERED; FAILS CLOSED ON PUBLISHER MISMATCH !!!
 #
-# This workflow does NOTHING until BOTH of the following are true:
-#   (a) a GitHub *Release* is published (a pushed git tag ALONE does not trigger
-#       it — the trigger is `release: published`, the explicit human gesture), AND
+# Publishing requires BOTH of the following:
+#   (a) a published GitHub Release (a tag alone cannot publish). The manual
+#       recovery below only accepts the two signed v1.4.0 distributions, AND
 #   (b) the `conclave-cli` PyPI project trusts this organization repository and
 #       workflow through OIDC (see RELEASING.md "Trusted Publisher prerequisite").
 #
@@ -41,6 +41,13 @@ on:
   # trigger this workflow.
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      recover_140:
+        description: Publish the original signed v1.4.0 files from run 52882272393
+        type: boolean
+        required: true
+        default: false
 
 # Least-privilege at the top level; each job widens scope locally only as needed.
 permissions:
@@ -52,26 +59,58 @@ jobs:
   # publish and sign jobs consume the exact same bytes (no rebuild drift).
   # --------------------------------------------------------------------------
   build:
-    name: Build sdist + wheel
+    name: Prepare sdist + wheel
+    if: >-
+      github.event_name == 'release' ||
+      (github.event_name == 'workflow_dispatch' && inputs.recover_140 &&
+       github.repository == 'DataScience-EngineeringExperts/conclave' &&
+       github.ref == 'refs/heads/main' && github.run_attempt == 1)
     runs-on: ubuntu-latest
     permissions:
       contents: read
 
     steps:
       - name: Checkout
+        if: github.event_name == 'release'
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
       - name: Set up Python 3.12
+        if: github.event_name == 'release'
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
           cache: pip
 
       - name: Install build frontend
+        if: github.event_name == 'release'
         run: python -m pip install --upgrade "build==1.2.2.post1"
 
       - name: Build sdist + wheel
+        if: github.event_name == 'release'
         run: python -m build --sdist --wheel --outdir dist/
+
+      # Release run 52882272393 signed both files before its older uploader
+      # rejected metadata 2.5. Never rebuild, re-tag or re-sign on recovery.
+      - name: Verify original v1.4.0 release files
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo=https://github.com/DataScience-EngineeringExperts/conclave
+          tag=$(git ls-remote --exit-code "$repo.git" refs/tags/v1.4.0 | cut -f1)
+          test "$tag" = e4d1c6f413a6270d1dc08b3266b22067e4e547c9
+          status=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' https://pypi.org/pypi/conclave-cli/1.4.0/json)
+          test "$status" = 404
+          mkdir dist
+          cd dist
+          for file in conclave_cli-1.4.0-py3-none-any.whl conclave_cli-1.4.0.tar.gz; do
+            curl --proto '=https' --proto-redir '=https' -fsSL --max-time 60 \
+              "$repo/releases/download/v1.4.0/$file" -o "$file"
+          done
+          sha256sum --strict --check <<'DIGESTS'
+          f8cbfc8b7b926327d37bc053768126d92945ceeba3265181dbf2ec5ad6dc8690  conclave_cli-1.4.0-py3-none-any.whl
+          900c2d691ef0ee13f78efc784bbcd0df14b4c3457144354589678106e786d0d8  conclave_cli-1.4.0.tar.gz
+          DIGESTS
 
       - name: Show built artifacts
         run: ls -l dist/
@@ -100,6 +139,7 @@ jobs:
   pypi-publish:
     name: Publish to PyPI (OIDC Trusted Publishing)
     needs: build
+    if: github.event_name == 'release' || (github.ref == 'refs/heads/main' && inputs.recover_140 && github.run_attempt == 1)
     runs-on: ubuntu-latest
     # id-token: write is scoped to THIS job only (never granted at workflow top level).
     permissions:
@@ -116,7 +156,7 @@ jobs:
       # Production PyPI via Trusted Publishing (OIDC). No `password:` — the action
       # uses ambient OIDC. PEP 740 attestations are on by default.
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@cef221092ed1bacb1cc03d23a2d87d1d172e277b # v1.14.0
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: dist/
           # No `password:` — OIDC Trusted Publishing is used (no stored secret).
@@ -136,6 +176,7 @@ jobs:
   sign:
     name: Sign release artifacts (Sigstore keyless)
     needs: build
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     permissions:
       id-token: write   # REQUIRED for ambient OIDC -> Fulcio
