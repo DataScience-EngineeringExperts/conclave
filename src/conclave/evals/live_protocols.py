@@ -532,6 +532,8 @@ async def execute_elite_full(run: _Execution, public_prompt: str) -> str:
     if verdict_result.verdict is None:
         reason = verdict_result.verdict_absent_reason or "unknown verdict failure"
         raise ValueError(f"verdict stage did not produce a canonical CouncilVerdict: {reason}")
+    if verdict_result.verdict.consensus_score is None:
+        raise ValueError("verdict stage lacks a complete set of positions")
     return verdict_result.verdict.model_dump_json()
 
 

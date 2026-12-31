@@ -365,13 +365,8 @@ def test_n2_tie_yields_split_label_end_to_end(monkeypatch):
     assert result.verdict.consensus_label == "split"
 
 
-def test_member_with_no_vote_is_excluded_from_consensus(monkeypatch):
-    """A responding member without a provider_vote contributes a None to the sequence.
-
-    DD-1 excludes no-stance members from the denominator. The engine maps each
-    responding member to its vote (or ``None``); ``consensus_score`` drops the
-    ``None`` so the denominator is only positioned members.
-    """
+def test_omitting_an_abstaining_member_requires_repair(monkeypatch):
+    """Even an apparent abstention must be represented explicitly."""
     members = [
         member("alpha", "yes", answer_id="alpha-1"),
         member("beta", "yes", answer_id="beta-1"),
@@ -386,7 +381,7 @@ def test_member_with_no_vote_is_excluded_from_consensus(monkeypatch):
                 "evidence_answer_ids": ["alpha-1", "beta-1"],
             }
         ],
-        # gamma responded but cast no vote → excluded from the denominator.
+        # An omitted vote cannot establish that gamma abstained.
         provider_votes=[
             {"provider": "alpha", "position_label": "yes"},
             {"provider": "beta", "position_label": "yes"},
@@ -397,11 +392,8 @@ def test_member_with_no_vote_is_excluded_from_consensus(monkeypatch):
 
     result = _extract("do it?", members)
 
-    v = result.verdict
-    assert v is not None
-    # Denominator is 2 (alpha, beta), not 3 → unanimous, not 2/3.
-    assert v.consensus_score == 1.0
-    assert v.consensus_label == "unanimous"
+    assert result.verdict is None
+    assert len(fake.calls) == 2
 
 
 # --------------------------------------------------------------------------- #
@@ -640,7 +632,9 @@ def test_messages_label_member_answers_with_answer_ids(monkeypatch):
         member("alpha", "first answer text", answer_id="alpha-7"),
         member("beta", "second answer text", answer_id="beta-9"),
     ]
-    fake = _ScriptedExtractor(json.dumps(_payload()))
+    payload = _payload()
+    payload["positions"][0]["evidence_answer_ids"] = []
+    fake = _ScriptedExtractor(json.dumps(payload))
     _install(monkeypatch, fake)
 
     _extract("decide?", members)
@@ -658,7 +652,9 @@ def test_messages_fall_back_to_name_when_answer_id_missing(monkeypatch):
         member("alpha", "answer one", answer_id=None),
         member("beta", "answer two", answer_id="beta-1"),
     ]
-    fake = _ScriptedExtractor(json.dumps(_payload()))
+    payload = _payload()
+    payload["positions"][0]["evidence_answer_ids"] = []
+    fake = _ScriptedExtractor(json.dumps(payload))
     _install(monkeypatch, fake)
 
     _extract("decide?", members)

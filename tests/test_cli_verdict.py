@@ -111,13 +111,13 @@ def _split_extraction_json() -> str:
                     "label": "yes",
                     "summary": "Ship now behind a flag; iterate in prod.",
                     "providers": ["grok", "gemini"],
-                    "evidence_answer_ids": ["grok-1", "gemini-1"],
+                    "evidence_answer_ids": [],
                 },
                 {
                     "label": "no",
                     "summary": "Hold until the migration window widens.",
                     "providers": ["perplexity"],
-                    "evidence_answer_ids": ["perplexity-1"],
+                    "evidence_answer_ids": [],
                 },
             ],
             "provider_votes": [
@@ -137,7 +137,7 @@ def _split_extraction_json() -> str:
                 {
                     "providers": ["perplexity"],
                     "claim": _MINORITY_CLAIM,
-                    "evidence_answer_ids": ["perplexity-1"],
+                    "evidence_answer_ids": [],
                     "why_it_matters": "a rushed cutover risks data loss",
                 }
             ],
@@ -317,3 +317,33 @@ def test_no_verdict_run_renders_cleanly(monkeypatch, patch_cli_config, patch_cal
     # No fake key value leaks on the degraded path either.
     for val in _FAKE_KEYS.values():
         assert val not in out
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        [],
+        ["--stream"],
+        ["--mode", "elite"],
+        ["--mode", "debate"],
+        ["--mode", "adversarial"],
+        ["--mode", "vote", "--choices", "Yes,No"],
+    ],
+)
+def test_repeated_member_names_stop_before_calls(patch_cli_config, options):
+    result = runner.invoke(cli.app, ["ask", "Decide", "--council", "grok,grok", *options])
+    assert result.exit_code == 2
+    assert "distinct, nonempty alias" in result.output
+
+
+def test_near_unanimity_is_never_rounded_up_to_unanimity():
+    from conclave.verdict import CouncilVerdict
+
+    verdict = CouncilVerdict(
+        verdict_type="review",
+        headline="Split",
+        recommendation="Review",
+        consensus_score=200 / 201,
+        consensus_label="strong",
+    )
+    assert "(<1.00)" in cli._consensus_line(verdict)

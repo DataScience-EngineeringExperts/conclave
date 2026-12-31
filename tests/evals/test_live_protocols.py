@@ -83,13 +83,13 @@ def _valid_verdict_extraction() -> str:
                     "label": "option-a",
                     "summary": "Prefer option A.",
                     "providers": ["Model A", "Model B"],
-                    "evidence_answer_ids": ["answer-a", "answer-b"],
+                    "evidence_answer_ids": [],
                 },
                 {
                     "label": "option-b",
                     "summary": "Prefer option B.",
                     "providers": ["Model C"],
-                    "evidence_answer_ids": ["answer-c"],
+                    "evidence_answer_ids": [],
                 },
             ],
             "provider_votes": [
@@ -416,3 +416,17 @@ async def test_total_intervention_failure_stops_before_synthesis(condition, stag
             condition, task=_task(), roster=roster, cell_ceiling=6144, client=client
         )
     assert all(c.stage != "synthesis" for c in client.calls)
+
+
+@pytest.mark.asyncio
+async def test_live_elite_abstention_cannot_be_counted_as_a_completed_decision():
+    data = json.loads(_valid_verdict_extraction())
+    data["provider_votes"][-1]["position_label"] = "abstain"
+    data["positions"].pop()
+    data["conflicts"].clear()
+    client = ScriptedVerdictClient(json.dumps(data))
+    with pytest.raises(ValueError, match="complete set of positions"):
+        await execute_live_condition(
+            "elite_full", task=_task(), roster=_roster(), cell_ceiling=6144, client=client
+        )
+    assert [c.stage for c in client.calls if c.stage.startswith("verdict")] == ["verdict"]

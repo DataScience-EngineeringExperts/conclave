@@ -189,9 +189,7 @@ def _smuggled_split_extraction(*, smuggled_score: float) -> str:
     every responding member to its ``provider_votes`` entry (keyed on member name),
     so the per-member sequence is ["yes","yes","no"] -> 2/3 -> "majority". The
     smuggled top-level ``consensus_score`` (1.0) must be dropped; the computed 2/3
-    must win. positions[] mirrors the same split for human-readability; only
-    provider_votes drives the arithmetic (confirmed in verdict_synthesis
-    ``_member_vote_sequence``). Drives sweep item 2 (split arm).
+    must win. Positions and votes must agree before scoring.
     """
     payload = {
         "consensus_score": smuggled_score,  # BOGUS — must be ignored.
