@@ -392,10 +392,12 @@ print("ran", len(quick.rounds), "rounds; converged:", quick.converged, quick.con
 
 # adversarial: propose -> refute -> verdict
 adv = council.adversarial_sync("Defend CRDTs for offline-first apps.", proposer="grok")
-print("PROPOSAL by", adv.adversarial.proposer, "->", adv.adversarial.proposal.answer)
-for crit in adv.adversarial.critiques:
-    print("CRITIQUE", crit.name, ":", crit.error or crit.answer[:80])
-print("VERDICT:\n", adv.adversarial.verdict)  # also mirrored to adv.synthesis
+review = adv.adversarial
+if review and review.review_complete:
+    print(review.independent_critique_count, "independent critiques")
+    print(review.verdict)
+else:
+    print(adv.synthesis_error or "No usable proposal")
 ```
 
 `CouncilResult` exposes `mode`, `answers` (per-model `ModelAnswer` with `model_id`,
@@ -408,6 +410,26 @@ print("VERDICT:\n", adv.adversarial.verdict)  # also mirrored to adv.synthesis
 `answers` and the synthesis into `synthesis`; for adversarial the proposal +
 critiques populate `answers` and the verdict mirrors into `synthesis` — so code
 written against the v0.1 surface keeps working across every mode.
+
+### Independent criticism in adversarial mode
+
+As of 1.4.2, the judge runs only after a different model returns a nonblank
+critique of the actual proposal. A failed proposer may be replaced. The
+replacement needs its own critic. A different judge alone cannot fill that role.
+
+* Check `adversarial.review_complete` before acting on a verdict.
+  `independent_critique_count` counts distinct usable critics.
+  `judge_is_proposer` reports whether the responding judge used the proposal
+  model and is null without a judgment. The judge may also be a panel member.
+* Aliases and routes with the same model name after the first provider slash
+  count once, ignoring case and surrounding whitespace. Different model names
+  can still point to the same underlying weights. This check cannot establish
+  model lineage or the quality of the critique.
+* A proposal with no independent critique retains the attempts in `answers`,
+  leaves `adversarial.verdict` and `synthesis` null, and sets `degraded` to true.
+  The CLI emits the result and exits **3**. No usable proposal still exits **1**.
+  An incomplete review cannot populate the cache. Earlier adversarial cache
+  entries are invalidated. Saved reports remain unchanged.
 
 ## Synthesizer behavior
 
@@ -501,7 +523,8 @@ not the primary?*:
 ```
 
 `result.synthesizer` names the candidate that actually adjudicated. A run adjudicated by a
-successor exits `0`; exit `3` (`degraded`) now means the whole ladder was exhausted. A run
+successor can exit `0`. A failed ladder or missing independent critique with a usable
+proposal exits `3` (`degraded`). A run
 whose primary adjudicator did not adjudicate for an infrastructure reason — no key, auth,
 quota, 5xx, timeout, network — or whose ladder was exhausted, is never written to the result
 cache (buffered or `--stream`) — a cache hit must never pin a result the primary did not

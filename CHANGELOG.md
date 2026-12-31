@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-31
+
+### Fixed
+
+- Adversarial reviews now require a usable critique from a different model before judgment. With only a proposal, Conclave keeps the replies, skips the judge and returns exit 3. A blank proposal triggers fallback. A blank judgment fails the review.
+- Results include the independent critic count, completion status and whether the judge used the proposal model. Incomplete reviews cannot be cached. Earlier adversarial cache entries expire.
+
 ## [1.4.1] - 2026-12-30
 
 ### Fixed
@@ -320,7 +327,9 @@ on top of v0.3.0.
   exit-code contract and httpx client lifecycle hardening; transport/CLI/logging
   test backfill; first public release with community files.
 
-[Unreleased]: https://github.com/DataScience-EngineeringExperts/conclave/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/DataScience-EngineeringExperts/conclave/compare/v1.4.2...HEAD
+[1.4.2]: https://github.com/DataScience-EngineeringExperts/conclave/compare/v1.4.1...v1.4.2
+[1.4.1]: https://github.com/DataScience-EngineeringExperts/conclave/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/DataScience-EngineeringExperts/conclave/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/DataScience-EngineeringExperts/conclave/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/DataScience-EngineeringExperts/conclave/compare/v1.1.0...v1.2.0

@@ -912,8 +912,17 @@ async def test_debate_chain_of_one_no_key_message_unchanged(monkeypatch):
 
 async def test_adversarial_judge_chain_of_one_no_key_message_unchanged(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "dummy")
-    install_council_script(monkeypatch, {"gemini": make_ok_answer("gemini", "gemini/m")})
-    c = Council(models=["gemini"], synthesizer="claude", config=CFG, extract_verdict=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "dummy")
+    install_council_script(
+        monkeypatch,
+        {
+            "gemini": make_ok_answer("gemini", "gemini/m"),
+            "openai": make_ok_answer("openai", "openai/o"),
+        },
+    )
+    c = Council(
+        models=["gemini", "openai"], synthesizer="claude", config=CFG, extract_verdict=False
+    )
     r = await c.adversarial("q")
     adv = r.adversarial
     assert adv.verdict_error == (
@@ -965,17 +974,19 @@ async def test_adversarial_successor_after_unkeyed_primary_is_primary_failed_ove
     """Same for the adversarial judge: a successor after a skipped-unkeyed primary."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     monkeypatch.setenv("GEMINI_API_KEY", "dummy")
+    monkeypatch.setenv("OPENAI_API_KEY", "dummy")
     monkeypatch.setenv("XAI_API_KEY", "dummy")
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     calls = install_council_script(
         monkeypatch,
         {
             "gemini": make_ok_answer("gemini", "gemini/m"),
+            "openai": make_ok_answer("openai", "openai/o"),
             "grok": make_ok_answer("grok", "xai/g"),
         },
     )
     c = Council(
-        models=["gemini"],
+        models=["gemini", "openai"],
         synthesizer="claude>grok",
         config=CFG,
         extract_verdict=False,
