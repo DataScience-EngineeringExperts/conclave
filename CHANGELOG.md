@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-30
+
+### Fixed
+
+- Missing or duplicate votes could make a split panel appear unanimous. Conclave now checks every respondent, position and evidence reference before scoring. After one unsuccessful repair it returns the answers without a verdict.
+- Explicit abstentions withhold the overall score and prevent an Elite decision from being marked ready. Repeated member names now stop the run before they can overwrite another vote or streamed answer. Use a distinct alias per seat.
+- The new extraction prompt invalidates earlier cached verdicts. Recheck consequential historical decisions against the original replies. Saved reports retain their original scores.
+
 ## [1.4.0] - 2026-12-30
 
 ### Scientific review

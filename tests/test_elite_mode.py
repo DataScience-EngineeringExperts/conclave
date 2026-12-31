@@ -548,13 +548,18 @@ async def test_council_elite_synthesis_failure_is_not_ready(monkeypatch, patch_c
     assert result.elite.readiness_reasons == ["synthesis.failed"]
 
 
+@pytest.mark.parametrize("malformed", ["syntax", "missing_vote"])
 async def test_council_elite_failed_verdict_repair_is_not_ready(
-    monkeypatch, patch_call_model
+    monkeypatch, patch_call_model, malformed
 ) -> None:
     _all_keys(monkeypatch)
 
     def handler(model_id, messages):
         if _is_verdict_call(messages):
+            if malformed == "missing_vote":
+                payload = json.loads(_elite_verdict_json())
+                payload["provider_votes"].pop()
+                return make_response(json.dumps(payload))
             return make_response("not valid verdict json")
         system = next(
             (message["content"] for message in messages if message["role"] == "system"), ""
@@ -573,6 +578,9 @@ async def test_council_elite_failed_verdict_repair_is_not_ready(
     assert result.elite.completed is True
     assert result.elite.decision_readiness == "not_ready"
     assert result.elite.readiness_reasons == ["adjudication.verdict_extraction_failed"]
+    assert result.verdict is None
+    assert result.synthesis == "elite synthesis"
+    assert [r.schema_valid for r in result.manifest.receipts[-2:]] == [False, False]
 
 
 async def test_council_elite_open_ended_verdict_is_indeterminate(

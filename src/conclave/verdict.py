@@ -57,7 +57,7 @@ CONFIDENCE_LEVELS = ("low", "medium", "high")
 # audit can tell WHICH extractor wording produced a given clustering. Opaque
 # string; only equality/inequality is meaningful. Bump on any change to the
 # extraction system prompt in :mod:`conclave.verdict_synthesis`.
-VERDICT_EXTRACTION_PROMPT_VERSION = "4"
+VERDICT_EXTRACTION_PROMPT_VERSION = "5"
 
 
 class CouncilPosition(BaseModel):
@@ -119,7 +119,7 @@ class ProviderVote(BaseModel):
 
     Attributes:
         provider: Provider name (e.g. ``"gemini"``). Name only — never a key.
-        position_label: The ``CouncilPosition.label`` this provider lands on.
+        position_label: A declared position label or the explicit vote ``abstain``.
         confidence: Optional self-reported confidence (``low``/``medium``/``high``).
             Recorded, never used in the consensus arithmetic (DD-1).
     """

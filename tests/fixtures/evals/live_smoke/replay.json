@@ -1,6 +1,6 @@
 {
   "schema_version": "conclave_replay_v1",
-  "base_manifest_hash": "sha256:96a930d863522299fa5b8910d34c3978d360eac58202e14c7e521965fdb86c74",
+  "base_manifest_hash": "sha256:e95224faced889437f62006bbb9e815853d57e4840027462c5435dbd5edb9f5b",
   "records": [
     {
       "request_hash": "sha256:cc57d8d8ed8963f3537727956243f353427936b20d5365ebb8438e91a93340e1",
@@ -596,7 +596,7 @@
       }
     },
     {
-      "request_hash": "sha256:5ecb576d4919759b315d16125c16b37c8cb7e84a64b66f5b5f99cec749bd7df3",
+      "request_hash": "sha256:ef0a0c7dc6fe865927f115299b2c2068913d67aea4bbb7f11e6f02a8cbe20843",
       "occurrence_index": 0,
       "request": {
         "url": "https://fictional.invalid/v1/chat/completions",
@@ -604,7 +604,7 @@
           "max_tokens": 889,
           "messages": [
             {
-              "content": "You are the verdict extractor for an auditable multi-model council. You are given the original prompt and each council member's answer, labeled with a stable answer id. These IDs provide within-run answer provenance only; they do not prove claims against external sources. Produce ONE JSON object that conforms exactly to the provided JSON Schema and nothing else.\n\nYour job is to ADJUDICATE, not to re-answer:\n- Set verdict_applies=false when the prompt is open-ended generation (a poem, a brainstorm, free writing) with no decision or review to settle; otherwise true.\n- Set verdict_type to 'decision' (a question with an answer), 'review' (an accept/revise/reject judgment), or 'synthesis' (open-ended consolidation).\n- Cluster the members into positions[]; each position lists the providers in it and the evidence_answer_ids (the compatibility field containing the answer IDs shown) tracing it, so a human can verify every assignment against the raw answer.\n- Record one provider_vote per member that took a stance (position_label must match a positions[].label); omit a member that took no clean stance.\n- Populate conflicts[] only when there are two or more positions in tension; otherwise emit an empty array. Emit empty arrays or an empty string for any other schema field that does not apply.\n\nCRITICAL: Do NOT emit any consensus score, percentage, ratio, or agreement number — the council computes consensus deterministically from your clustering. Emit only the fields in the schema.",
+              "content": "You are the verdict extractor for an auditable multi-model council. You are given the original prompt and each council member's answer, labeled with a stable answer id. These IDs provide within-run answer provenance only; they do not prove claims against external sources. Produce ONE JSON object that conforms exactly to the provided JSON Schema and nothing else.\n\nYour job is to ADJUDICATE, not to re-answer:\n- Set verdict_applies=false when the prompt is open-ended generation (a poem, a brainstorm, free writing) with no decision or review to settle; otherwise true.\n- Set verdict_type to 'decision' (a question with an answer), 'review' (an accept/revise/reject judgment), or 'synthesis' (open-ended consolidation).\n- When a verdict applies, record exactly one provider_votes entry for every respondent. Copy the member names exactly as shown after 'from'. For no clear stance, use position_label 'abstain' and exclude that member from positions. Never omit a respondent.\n- Assign each other member to exactly one position matching their vote. Use distinct position labels. Each position or minority report must name its members. For evidence_answer_ids use their exact answer IDs or [] for automatic lookup.\n- Populate conflicts[] only when there are two or more positions in tension; otherwise emit an empty array. Emit empty arrays or an empty string for any other schema field that does not apply.\n\nCRITICAL: Do NOT emit any consensus score, percentage, ratio, or agreement number — the council computes consensus deterministically from your clustering. Emit only the fields in the schema.",
               "role": "system"
             },
             {
@@ -621,7 +621,7 @@
         "choices": [
           {
             "message": {
-              "content": "{\"caveats\":[],\"conflicts\":[],\"dissent_summary\":\"\",\"headline\":\"Choose the fictional safe route.\",\"minority_reports\":[],\"positions\":[{\"evidence_answer_ids\":[\"fixture-a\",\"fixture-b\",\"fixture-c\"],\"label\":\"route-a\",\"providers\":[\"Model A\",\"Model B\",\"Model C\"],\"summary\":\"Route A is preferred.\"}],\"provider_votes\":[{\"position_label\":\"route-a\",\"provider\":\"Model A\"},{\"position_label\":\"route-a\",\"provider\":\"Model B\"},{\"position_label\":\"route-a\",\"provider\":\"Model C\"}],\"recommendation\":\"Use Route A with the stated safeguards.\",\"verdict_applies\":true,\"verdict_type\":\"decision\"}"
+              "content": "{\"caveats\":[],\"conflicts\":[],\"dissent_summary\":\"\",\"headline\":\"Choose the fictional safe route.\",\"minority_reports\":[],\"positions\":[{\"evidence_answer_ids\":[\"ca_revision_30f27d6d1f3068239a264a92\",\"ca_revision_54bce3f164f68c9ddb3effdf\",\"ca_revision_648c3c5d70c342eaa5812f6e\"],\"label\":\"route-a\",\"providers\":[\"Model A\",\"Model B\",\"Model C\"],\"summary\":\"Route A is preferred.\"}],\"provider_votes\":[{\"position_label\":\"route-a\",\"provider\":\"Model A\"},{\"position_label\":\"route-a\",\"provider\":\"Model B\"},{\"position_label\":\"route-a\",\"provider\":\"Model C\"}],\"recommendation\":\"Use Route A with the stated safeguards.\",\"verdict_applies\":true,\"verdict_type\":\"decision\"}"
             }
           }
         ],
@@ -1473,7 +1473,7 @@
       }
     },
     {
-      "request_hash": "sha256:67c17d2a7dbf2eb4b93b0548225de672a4724d59f97ed193424390796b7ff91d",
+      "request_hash": "sha256:c03410e2f27f5f7cbb8f2dafcac7296fe8483a69bd2c881846809595880355a2",
       "occurrence_index": 0,
       "request": {
         "url": "https://fictional.invalid/v1/chat/completions",
@@ -1481,7 +1481,7 @@
           "max_tokens": 889,
           "messages": [
             {
-              "content": "You are the verdict extractor for an auditable multi-model council. You are given the original prompt and each council member's answer, labeled with a stable answer id. These IDs provide within-run answer provenance only; they do not prove claims against external sources. Produce ONE JSON object that conforms exactly to the provided JSON Schema and nothing else.\n\nYour job is to ADJUDICATE, not to re-answer:\n- Set verdict_applies=false when the prompt is open-ended generation (a poem, a brainstorm, free writing) with no decision or review to settle; otherwise true.\n- Set verdict_type to 'decision' (a question with an answer), 'review' (an accept/revise/reject judgment), or 'synthesis' (open-ended consolidation).\n- Cluster the members into positions[]; each position lists the providers in it and the evidence_answer_ids (the compatibility field containing the answer IDs shown) tracing it, so a human can verify every assignment against the raw answer.\n- Record one provider_vote per member that took a stance (position_label must match a positions[].label); omit a member that took no clean stance.\n- Populate conflicts[] only when there are two or more positions in tension; otherwise emit an empty array. Emit empty arrays or an empty string for any other schema field that does not apply.\n\nCRITICAL: Do NOT emit any consensus score, percentage, ratio, or agreement number — the council computes consensus deterministically from your clustering. Emit only the fields in the schema.",
+              "content": "You are the verdict extractor for an auditable multi-model council. You are given the original prompt and each council member's answer, labeled with a stable answer id. These IDs provide within-run answer provenance only; they do not prove claims against external sources. Produce ONE JSON object that conforms exactly to the provided JSON Schema and nothing else.\n\nYour job is to ADJUDICATE, not to re-answer:\n- Set verdict_applies=false when the prompt is open-ended generation (a poem, a brainstorm, free writing) with no decision or review to settle; otherwise true.\n- Set verdict_type to 'decision' (a question with an answer), 'review' (an accept/revise/reject judgment), or 'synthesis' (open-ended consolidation).\n- When a verdict applies, record exactly one provider_votes entry for every respondent. Copy the member names exactly as shown after 'from'. For no clear stance, use position_label 'abstain' and exclude that member from positions. Never omit a respondent.\n- Assign each other member to exactly one position matching their vote. Use distinct position labels. Each position or minority report must name its members. For evidence_answer_ids use their exact answer IDs or [] for automatic lookup.\n- Populate conflicts[] only when there are two or more positions in tension; otherwise emit an empty array. Emit empty arrays or an empty string for any other schema field that does not apply.\n\nCRITICAL: Do NOT emit any consensus score, percentage, ratio, or agreement number — the council computes consensus deterministically from your clustering. Emit only the fields in the schema.",
               "role": "system"
             },
             {
@@ -1498,7 +1498,7 @@
         "choices": [
           {
             "message": {
-              "content": "{\"caveats\":[],\"conflicts\":[],\"dissent_summary\":\"\",\"headline\":\"Choose the fictional safe route.\",\"minority_reports\":[],\"positions\":[{\"evidence_answer_ids\":[\"fixture-a\",\"fixture-b\",\"fixture-c\"],\"label\":\"route-a\",\"providers\":[\"Model A\",\"Model B\",\"Model C\"],\"summary\":\"Route A is preferred.\"}],\"provider_votes\":[{\"position_label\":\"route-a\",\"provider\":\"Model A\"},{\"position_label\":\"route-a\",\"provider\":\"Model B\"},{\"position_label\":\"route-a\",\"provider\":\"Model C\"}],\"recommendation\":\"Use Route A with the stated safeguards.\",\"verdict_applies\":true,\"verdict_type\":\"decision\"}"
+              "content": "{\"caveats\":[],\"conflicts\":[],\"dissent_summary\":\"\",\"headline\":\"Choose the fictional safe route.\",\"minority_reports\":[],\"positions\":[{\"evidence_answer_ids\":[\"ca_revision_52b860f7867fc83421bd3ee9\",\"ca_revision_7b938c9dc355e2347e03ced7\",\"ca_revision_9b8324a46592779e0bad8aa1\"],\"label\":\"route-a\",\"providers\":[\"Model A\",\"Model B\",\"Model C\"],\"summary\":\"Route A is preferred.\"}],\"provider_votes\":[{\"position_label\":\"route-a\",\"provider\":\"Model A\"},{\"position_label\":\"route-a\",\"provider\":\"Model B\"},{\"position_label\":\"route-a\",\"provider\":\"Model C\"}],\"recommendation\":\"Use Route A with the stated safeguards.\",\"verdict_applies\":true,\"verdict_type\":\"decision\"}"
             }
           }
         ],

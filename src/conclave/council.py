@@ -136,6 +136,10 @@ class AdjudicationOutcome:
         return self.answer.model_id if self.answer is not None else None
 
 
+class MemberNameError(ValueError):
+    """Council seats must be distinguishable throughout a run."""
+
+
 class Council:
     """A council of foundation models with an optional synthesizer.
 
@@ -211,6 +215,10 @@ class Council:
     ) -> None:
         self.config = config or load_config()
         self.requested_models = list(models)
+        # Votes, phase survivors and streamed answers are keyed by member alias.
+        names = {name.strip() for name in self.requested_models}
+        if "" in names or len(names) != len(self.requested_models):
+            raise MemberNameError("Use a distinct, nonempty alias for each council member.")
         self.synthesizer_chain = self._resolve_chain(synthesizer, self.config)
         # Back-compat: the primary candidate keeps the historic attribute.
         self.synthesizer = self.synthesizer_chain[0]
@@ -1550,6 +1558,10 @@ class Council:
         if elite is None:
             return
         if result.verdict is not None:
+            if result.verdict.consensus_score is None:
+                elite.decision_readiness = "not_ready"
+                elite.readiness_reasons = ["adjudication.incomplete_votes"]
+                return
             elite.decision_readiness = "ready"
             elite.readiness_reasons = []
             return

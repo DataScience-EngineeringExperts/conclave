@@ -71,7 +71,7 @@ def _valid_verdict_extraction_text() -> str:
                     "label": "safe-option",
                     "summary": "The fictional safe option is preferred.",
                     "providers": ["Model A", "Model B", "Model C"],
-                    "evidence_answer_ids": ["fixture-a", "fixture-b", "fixture-c"],
+                    "evidence_answer_ids": [],
                 }
             ],
             "provider_votes": [

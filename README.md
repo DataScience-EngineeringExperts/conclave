@@ -333,17 +333,25 @@ when schema repair is needed, one retry), construct with `Council(extract_verdic
 then `result.verdict` stays `None`.
 `conclave ask ... --json` already carries the full structured `verdict` and `manifest`.
 
-**How the consensus number stays honest.** The single LLM-assisted step is *clustering* the
-members' stances; `consensus_score` is then deterministic arithmetic over that clustering
-(largest cluster / members with a position — no text-similarity, never model-emitted). Every
-cluster cites the member `answer_id`s backing it (`evidence_answer_ids`), and the manifest
-records which model + prompt version did the clustering, so the calculation is traceable. It
-measures agreement over model-assisted clusters, not truth or external factual support.
+**How Conclave counts votes.** The judge groups answers by position. Conclave checks
+that every respondent appears exactly once in the votes, and that each position
+contains exactly the members who voted for it. Give each council member a distinct
+alias, even when several members use the same provider. Repeated or empty aliases
+stop the run before any provider call. Conclave fills empty evidence
+lists from the corresponding answer IDs and rejects conflicting references. An
+explicit `abstain` keeps the judgment visible, withholds the overall score and
+leaves Elite marked `not_ready`.
 
-**The verdict is optional.** It is absent — `result.verdict is None`, with the synthesis and
-member answers still returned — for an open-ended/creative prompt, for fewer than two
-responding members, or if extraction fails schema validation; the exact reason is on
-`result.manifest.verdict_absent_reason`.
+With a complete ballot, the score is the largest group divided by the number of
+respondents. A failed or empty reply is excluded. Check the manifest for failures
+before interpreting a unanimous score. Agreement reflects the judge's grouping.
+It cannot establish whether the judge correctly understood each answer or whether
+a research claim is true.
+
+**When a verdict is absent.** Open-ended prompts and panels with fewer than two
+respondents can return synthesis alone. An inconsistent ballot gets one repair
+attempt. If that attempt fails, `result.verdict` is `None` and the manifest records
+the reason. The original answers and available synthesis remain accessible.
 
 ### Streaming (synthesize/raw)
 

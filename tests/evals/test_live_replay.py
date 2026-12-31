@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
@@ -121,11 +122,10 @@ def _fake_delegate():
                             "label": "route-a",
                             "summary": "Route A is preferred.",
                             "providers": ["Model A", "Model B", "Model C"],
-                            "evidence_answer_ids": [
-                                "fixture-a",
-                                "fixture-b",
-                                "fixture-c",
-                            ],
+                            "evidence_answer_ids": re.findall(
+                                r"### Member answer \(answer id: ([^)]+)\)",
+                                body["messages"][1]["content"],
+                            ),
                         }
                     ],
                     "provider_votes": [

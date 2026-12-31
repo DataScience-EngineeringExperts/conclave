@@ -26,8 +26,9 @@ from rich.panel import Panel
 from rich.table import Table
 
 from . import __version__
+from .ballot import ABSTAIN
 from .config import load_config
-from .council import Council
+from .council import Council, MemberNameError
 from .eval_cli import app as eval_app
 from .models import CouncilResult, StreamEvent
 from .registry import DEFAULT_MODELS, key_present, key_source, provider_prefix, required_env_vars
@@ -129,6 +130,8 @@ def _consensus_line(verdict) -> str:
         score = "n/a"
     else:
         score = f"{verdict.consensus_score:.2f}"
+        if score == "1.00" and verdict.consensus_score < 1:
+            score = "<1.00"
     method = verdict.consensus_method or "n/a"
     # No square brackets here: the panel content is rendered with Rich markup
     # enabled, and a literal "[heuristic: ...]" reads as an (unknown) markup tag
@@ -194,6 +197,11 @@ def _print_verdict(result: CouncilResult) -> None:
         "",
         f"[dim]{_consensus_line(verdict)}[/dim]",
     ]
+
+    votes = verdict.provider_votes
+    abstentions = sum(v.position_label == ABSTAIN for v in votes)
+    if abstentions:
+        lines.append(f"Score withheld. {abstentions} of {len(votes)} respondents abstained.")
 
     if verdict.conflicts:
         lines.append("")
@@ -707,13 +715,18 @@ def ask(
         err_console.print(f"[red]No council members resolved from '{council}'.[/red]")
         raise typer.Exit(code=2)
 
-    c = Council(models=members, synthesizer=synthesizer, config=cfg, cache=cache)
+    try:
+        c = Council(models=members, synthesizer=synthesizer, config=cfg, cache=cache)
+    except MemberNameError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--council") from exc
 
     # Streaming path: live token output (synthesize/raw only, not with --json).
     # It produces the same final CouncilResult, so the exit-code contract below
     # applies identically.
     if stream and not as_json:
         result = _stream_to_terminal(c, prompt, synthesize=(mode_lower == "synthesize"))
+        _print_verdict(result)
+        _print_verdict_absent_note(result)
         _render_failover_note(result)
         if not result.successful_answers:
             err_console.print(

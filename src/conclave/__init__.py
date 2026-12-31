@@ -78,7 +78,7 @@ from .verdict_synthesis import (
     extract_verdict,
 )
 
-__version__ = "1.4.0"
+__version__ = "1.4.1"
 
 __all__ = [
     "Council",

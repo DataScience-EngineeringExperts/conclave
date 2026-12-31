@@ -86,6 +86,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from . import agreement
 from .adapters.base import OutputContract, redact
+from .ballot import ABSTAIN, BallotError, reconcile_ballot
 from .logging import get_logger
 from .manifest import ProviderExecutionReceipt, VerdictExtraction
 from .models import FailureCategory, ModelAnswer
@@ -157,12 +158,13 @@ _EXTRACTION_SYSTEM = (
     "true.\n"
     "- Set verdict_type to 'decision' (a question with an answer), 'review' (an "
     "accept/revise/reject judgment), or 'synthesis' (open-ended consolidation).\n"
-    "- Cluster the members into positions[]; each position lists the providers in "
-    "it and the evidence_answer_ids (the compatibility field containing the answer "
-    "IDs shown) tracing it, so a human can verify every assignment against the raw "
-    "answer.\n"
-    "- Record one provider_vote per member that took a stance (position_label must "
-    "match a positions[].label); omit a member that took no clean stance.\n"
+    "- When a verdict applies, record exactly one provider_votes entry for every "
+    "respondent. Copy the member names exactly as shown after 'from'. For no clear "
+    "stance, use position_label 'abstain' and exclude that member from positions. "
+    "Never omit a respondent.\n"
+    "- Assign each other member to exactly one position matching their vote. Use "
+    "distinct position labels. Each position or minority report must name its members. "
+    "For evidence_answer_ids use their exact answer IDs or [] for automatic lookup.\n"
     "- Populate conflicts[] only when there are two or more positions in tension; "
     "otherwise emit an empty array. Emit empty arrays or an empty string for any "
     "other schema field that does not apply.\n\n"
@@ -319,7 +321,16 @@ def _responding(member_answers: list[ModelAnswer]) -> list[ModelAnswer]:
     Returns:
         The subset that genuinely responded, preserving input order.
     """
-    return [a for a in member_answers if a.ok and a.answer and a.answer.strip()]
+    responders = [a for a in member_answers if a.ok and a.answer and a.answer.strip()]
+    names = {a.name for a in responders if a.name.strip()}
+    if len(names) == len(responders):
+        return responders
+    # A provider may host multiple models. Disambiguate the whole roster so
+    # generated names cannot collide with a real member's configured alias.
+    return [
+        answer.model_copy(update={"name": f"Seat {index}"})
+        for index, answer in enumerate(responders, start=1)
+    ]
 
 
 def _answer_label(answer: ModelAnswer, index: int) -> str:
@@ -402,7 +413,16 @@ def _strip_code_fence(text: str) -> str:
     return trimmed
 
 
-def _parse_and_validate(answer: ModelAnswer | None) -> tuple[VerdictExtractionModel | None, str]:
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise BallotError("Use each JSON field only once.")
+    return fields
+
+
+def _parse_and_validate(
+    answer: ModelAnswer | None, seats: dict[str, str]
+) -> tuple[VerdictExtractionModel | None, str]:
     """Parse + validate one extractor answer into a :class:`VerdictExtractionModel`.
 
     Returns ``(model, "")`` on success, or ``(None, errors)`` where ``errors`` is a
@@ -423,39 +443,16 @@ def _parse_and_validate(answer: ModelAnswer | None) -> tuple[VerdictExtractionMo
 
     candidate = _strip_code_fence(answer.answer)
     try:
-        data = json.loads(candidate)
-    except json.JSONDecodeError as exc:
-        return None, _bounded_repair_error(f"response was not valid JSON: {exc}")
-
-    try:
-        return VerdictExtractionModel.model_validate(data), ""
+        data = json.loads(candidate, object_pairs_hook=_unique_fields)
+        extraction = VerdictExtractionModel.model_validate(data)
+        reconcile_ballot(extraction, seats)
+        return extraction, ""
+    except BallotError as exc:
+        return None, _bounded_repair_error(str(exc))
     except ValidationError as exc:
         return None, _bounded_repair_error(f"JSON did not match the verdict schema: {exc}")
-
-
-def _member_vote_sequence(
-    responders: list[ModelAnswer], extraction: VerdictExtractionModel
-) -> list[str | None]:
-    """Build the per-member position sequence for the consensus arithmetic (DD-1).
-
-    For each responding member, look up its vote in
-    ``extraction.provider_votes`` by provider name and take that vote's
-    ``position_label``; a member with no matching vote contributes ``None`` (no
-    clean stance → excluded from the denominator by
-    :func:`conclave.agreement.consensus_score`). The vote index is keyed on the
-    member's ``name`` because that is what the council passes as the
-    ``ProviderVote.provider`` identity. This sequence — one entry per responding
-    member, in council order — is exactly what ``consensus_score`` expects.
-
-    Args:
-        responders: The responding members (the denominator universe).
-        extraction: The validated extraction carrying ``provider_votes``.
-
-    Returns:
-        One ``position_label`` (or ``None``) per responding member.
-    """
-    votes = {v.provider: v.position_label for v in extraction.provider_votes}
-    return [votes.get(ans.name) for ans in responders]
+    except (ValueError, RecursionError):
+        return None, "response was not valid JSON"
 
 
 def _conflict_score(full_sequence: list[str | None], position_labels: list[str]) -> float | None:
@@ -490,7 +487,7 @@ def _conflict_score(full_sequence: list[str | None], position_labels: list[str])
 
 
 def _assemble_verdict(
-    extraction: VerdictExtractionModel, responders: list[ModelAnswer]
+    extraction: VerdictExtractionModel,
 ) -> CouncilVerdict:
     """Assemble the final verdict: model judgment + engine-computed consensus.
 
@@ -506,13 +503,17 @@ def _assemble_verdict(
 
     Args:
         extraction: The validated model judgment.
-        responders: The responding members (the consensus denominator universe).
 
     Returns:
         The assembled :class:`conclave.verdict.CouncilVerdict`.
     """
-    sequence = _member_vote_sequence(responders, extraction)
-    score, label = agreement.consensus(sequence)
+    # Both attempts reconcile the full roster before assembly. Never infer
+    # abstention from a missing vote or let it produce apparent unanimity.
+    sequence = [
+        None if vote.position_label == ABSTAIN else vote.position_label
+        for vote in extraction.provider_votes
+    ]
+    score, label = (None, "none") if None in sequence else agreement.consensus(sequence)
 
     # Recompute every conflict's score from its own sub-population (overwriting any
     # value the model may have supplied — the number is never model-emitted).
@@ -654,7 +655,8 @@ async def extract_verdict(
     )
 
     # Step 3 — validate, then repair ONCE on failure, then fall back.
-    extraction, errors = _parse_and_validate(answer)
+    seats = {a.name: _answer_label(a, i) for i, a in enumerate(responders)}
+    extraction, errors = _parse_and_validate(answer, seats)
     attempt_receipts = [
         _verdict_attempt_receipt(
             answer,
@@ -689,7 +691,7 @@ async def extract_verdict(
             config=config,
             output_contract=output_contract,
         )
-        extraction, errors = _parse_and_validate(retry)
+        extraction, errors = _parse_and_validate(retry, seats)
         attempt_receipts.append(
             _verdict_attempt_receipt(
                 retry,
@@ -725,7 +727,7 @@ async def extract_verdict(
         )
 
     # Step 5 — compute consensus deterministically + assemble the verdict.
-    verdict = _assemble_verdict(extraction, responders)
+    verdict = _assemble_verdict(extraction)
     return VerdictSynthesisResult(
         verdict=verdict,
         extraction=extraction_provenance,
