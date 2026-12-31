@@ -278,7 +278,10 @@ class AnthropicAdapter:
             "max_tokens": max_output_tokens if max_output_tokens is not None else self.max_tokens,
             "messages": turns,
         }
-        if temperature is not None:
+        native_json = body["model"].startswith(
+            ("claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6")
+        )
+        if temperature is not None and not native_json:
             body["temperature"] = temperature
         if system_parts:
             body["system"] = "\n\n".join(system_parts)
@@ -287,7 +290,12 @@ class AnthropicAdapter:
         # injected when a contract is present and the model is catalog-capable;
         # otherwise the body above is the unchanged free-prose request.
         tool = self._tool_for_contract(model_id, output_contract)
-        if tool is not None:
+        if tool is not None and native_json:
+            body["output_config"] = {
+                "format": {"type": "json_schema", "schema": tool["input_schema"]}
+            }
+            self._forced_tool_name = None
+        elif tool is not None:
             body["tools"] = [tool]
             body["tool_choice"] = {"type": "tool", "name": tool["name"]}
             self._forced_tool_name = tool["name"]
@@ -299,6 +307,10 @@ class AnthropicAdapter:
         # Agentic tools are the other tool-slot consumer. Mutually exclusive with
         # the forced-contract tool above; _apply_agentic_tools raises rather than
         # resolving the conflict silently.
+        if native_json and tools and tool_choice not in (None, "auto", "none"):
+            raise ProviderError(
+                "This model does not support forced tool selection", category="bad_request"
+            )
         self._apply_agentic_tools(body, tools, tool_choice, output_contract)
         return self.completions_url, headers, body
 
@@ -329,6 +341,15 @@ class AnthropicAdapter:
         if not isinstance(payload, dict):
             raise ProviderError(f"anthropic: non-JSON response body (status {status})")
 
+        if payload.get("stop_reason") in (
+            "max_tokens",
+            "refusal",
+            "model_context_window_exceeded",
+            "pause_turn",
+        ):
+            raise ProviderError(
+                "anthropic: incomplete or refused answer", category="malformed_response"
+            )
         content = payload.get("content")
         if not isinstance(content, list):
             raise ProviderError("anthropic: malformed response, missing content array")
@@ -551,6 +572,14 @@ class AnthropicAdapter:
             return SSEDelta()
 
         if frame_type == "message_delta":
+            delta = frame.get("delta")
+            if isinstance(delta, dict) and delta.get("stop_reason") in (
+                "max_tokens",
+                "refusal",
+                "model_context_window_exceeded",
+                "pause_turn",
+            ):
+                raise ProviderError("anthropic: incomplete or refused stream")
             usage = frame.get("usage")
             if isinstance(usage, dict):
                 completion = int(usage.get("output_tokens", 0) or 0)

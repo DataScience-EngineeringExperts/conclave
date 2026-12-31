@@ -146,3 +146,5 @@ Run: `pytest` (config in `pyproject.toml`, `asyncio_mode = "auto"`).
 - Prefer **editing existing docs** over creating new ones. Check this index before adding
   any new document.
 - The **PDD is canonical**; on any conflict, defer to `docs/PRODUCT_DESIGN_DOCUMENT.md`.
+
+- [Scientific review, catalog discovery and compatibility checks](docs/science.md)

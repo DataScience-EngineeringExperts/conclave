@@ -229,3 +229,11 @@ flowchart TB
   free of forbidden substrings (`sk-`/`bearer`/`authorization`/`api_key`/`x-api-key`).
 - **Partial-failure is structural.** `call_model` converts any provider error into a
   `ModelAnswer.error` rather than raising, so one failing provider never aborts the run.
+
+## Optional provider checks
+
+`science discover` requests model lists from the selected vendor catalogs over HTTPS.
+`science watch` reads local OpenAPI or catalog snapshots and emits JSON on stdout.
+Neither command runs inference. The optional review profile uses direct Responses,
+Messages and Chat Completions endpoints. A configured Bedrock endpoint uses Converse.
+See the [science guide](docs/science.md).

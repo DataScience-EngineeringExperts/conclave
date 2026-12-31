@@ -802,3 +802,18 @@ async def test_stream_synthesis_chain_of_one_success_records_ledger(monkeypatch,
     assert result.synthesis == "claude says yes"
     assert _ledger(result) == [("synthesis", "claude", "success", None, None)]
     assert calls == ["gemini", "claude"]
+
+
+async def test_stream_eof_without_marker_is_incomplete(monkeypatch, mock_stream_client):
+    monkeypatch.setenv("OPENAI_API_KEY", "fixture-only")
+
+    def handler(request):
+        return httpx.Response(
+            200,
+            content=_sse('data: {"choices":[{"delta":{"content":"partial"}}]}'),
+            headers={"content-type": "text/event-stream"},
+        )
+
+    mock_stream_client(handler)
+    _, final = await _collect("openai", "openai/gpt-4.1")
+    assert not final.ok and final.failure_category == "malformed_response"

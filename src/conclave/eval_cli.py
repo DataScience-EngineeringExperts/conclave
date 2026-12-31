@@ -23,6 +23,7 @@ from .evals.live import (
     estimate_live_study,
     load_live_checkpoint,
 )
+from .evals.live_protocols import minimum_cell_ceiling, stage_call_sequence
 from .evals.models import EVAL_CONDITION_IDS, PublicTask, StudyManifest, StudyRun
 from .evals.pricing import PriceBook, load_price_book
 from .evals.protocols import build_study_manifest
@@ -272,10 +273,29 @@ def plan_command(
     study_id: Annotated[str, typer.Option("--study-id")],
     replicates: Annotated[int, typer.Option("--replicates", min=1)] = 1,
     seed: Annotated[int, typer.Option("--seed")] = 0,
-    max_output_tokens: Annotated[int, typer.Option("--max-output-tokens", min=1)] = 1000,
+    max_output_tokens: Annotated[int | None, typer.Option("--max-output-tokens", min=1)] = None,
+    roster_size: Annotated[
+        int | None,
+        typer.Option(
+            "--roster-size",
+            min=3,
+            max=26,
+            help="Size a single panel against live stage minima. Still creates an offline plan.",
+        ),
+    ] = None,
 ) -> None:
     """Freeze a complete, equal-budget study manifest from public tasks."""
 
+    if roster_size is not None:
+        minimum = max(minimum_cell_ceiling(c, roster_size=roster_size) for c in EVAL_CONDITION_IDS)
+        if max_output_tokens is None:
+            max_output_tokens = minimum
+        elif max_output_tokens < minimum:
+            _abort(
+                f"For {roster_size} reviewers, --max-output-tokens must be at least {minimum} across all stages"
+            )
+    if max_output_tokens is None:
+        max_output_tokens = 1000
     try:
         tasks = load_public_tasks(public_tasks)
         manifest = build_study_manifest(
@@ -291,6 +311,15 @@ def plan_command(
         _abort(f"could not build manifest: {exc}")
     _atomic_json(output, manifest.model_dump(mode="json"))
     typer.echo(f"Wrote {len(manifest.planned_runs)} predeclared runs to {output}")
+    if roster_size is not None:
+        calls = sum(
+            len(stage_call_sequence(c, roster_size=roster_size)) for c in EVAL_CONDITION_IDS
+        )
+        typer.echo(
+            f"Offline plan for {roster_size} reviewers, {max_output_tokens} output tokens per cell, "
+            f"{calls * len(tasks) * replicates} call positions including verdict repairs. "
+            "Live pricing and approval are separate."
+        )
 
 
 @app.command("run")

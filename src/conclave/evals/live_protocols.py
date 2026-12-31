@@ -395,6 +395,8 @@ async def execute_critique_only(run: _Execution, public_prompt: str) -> str:
         ),
         phase="critique",
     )
+    if not critiques:
+        raise ValueError("critique stage produced no usable audits")
     synthesis = await run.call(
         "synthesis",
         0,
@@ -430,6 +432,8 @@ async def execute_revision_only(run: _Execution, public_prompt: str) -> str:
         ),
         phase="revision",
     )
+    if not revisions:
+        raise ValueError("revision stage produced no usable revisions")
     revision_artifacts = [answer for _index, answer in revisions]
     synthesis = await run.call(
         "synthesis",
@@ -565,6 +569,8 @@ async def execute_live_condition(
 ) -> str:
     """Execute one frozen condition with sequential awaits and no Council fan-out."""
 
+    if len(roster) > len(prompts.LETTERS):
+        raise ValueError("roster exceeds the number of supported reviewer aliases")
     if len(roster) < ELITE_MIN_RESPONDERS:
         raise ValueError("paid live rosters require at least three members")
     caps = allocate_stage_caps(

@@ -318,6 +318,7 @@ class Council:
             synthesizer=self.synthesizer,
             synthesizer_model_id=synth_id,
             synthesizer_chain=chain_pairs,
+            max_output_tokens=self.config.max_output_tokens,
             temperature=self.temperature,
             timeout=self.timeout,
             rounds=rounds,
@@ -327,6 +328,8 @@ class Council:
             extract_verdict=self.extract_verdict_enabled,
             endpoint_urls={
                 prefix: endpoint.completions_url
+                if endpoint.protocol == "chat"
+                else endpoint.protocol + "|" + endpoint.completions_url
                 for prefix, endpoint in self.config.endpoints.items()
                 if prefix in used_prefixes
             },

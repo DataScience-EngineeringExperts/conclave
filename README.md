@@ -177,7 +177,7 @@ interrupted cell. Smoke checks correctness only, not efficiency or decision qual
 remain paid exploratory, not decision eligible, and separate from the offline 24-task fixture.
 
 ```bash
-conclave eval plan path/tasks.json path/manifest.json --study-id qa --replicates 2 --seed 19 --max-output-tokens 1200
+conclave eval plan path/tasks.json path/manifest.json --study-id qa --replicates 2 --seed 19 --roster-size 3
 conclave eval run path/manifest.json path/run.json --replay-artifact path/replay.json
 conclave eval live path/manifest.json path/tasks.json path/prices.json path/run.json path/checkpoint.json path/receipts.json
 conclave eval live path/manifest.json path/tasks.json path/prices.json path/run.json path/checkpoint.json path/receipts.json \
@@ -552,6 +552,19 @@ pytest
 
 The suite mocks the httpx transport, so it needs no network and no API keys.
 
+## Scientific review and API changes
+
+Generate a separate review profile, compare model catalogs and detect changes to API methods and usage fields. These commands leave your normal council unchanged.
+
+```bash
+conclave science profile > science.yml
+CONCLAVE_CONFIG="$PWD/science.yml" conclave providers
+conclave science discover --provider openai > current.json
+conclave science watch previous.json current.json
+```
+
+The profile command is offline. Discovery requests model metadata using the provider's configured environment variable. The watcher compares two local catalogs or two OpenAPI 3 JSON documents. Keep the last known good snapshot until you have reviewed the report. See the [science guide](docs/science.md) for exit codes, provider settings, Bedrock Converse and evaluation budgets.
+
 ## Extending: custom OpenAI-compatible providers
 
 conclave's provider layer is an adapter registry over a single `httpx` transport
@@ -565,8 +578,8 @@ that holds its key:
 ```yaml
 endpoints:
   myllm:
-    base_url: https://my-gateway.internal/v1
-    api_key_env: MYLLM_API_KEY
+    completions_url: https://my-gateway.internal/v1/chat/completions
+    env_var: MYLLM_API_KEY
 models:
   mymodel: myllm/some-model-id
 ```
