@@ -234,6 +234,7 @@ def build_identity(
         mode_params["converge_threshold"] = converge_threshold
     if mode == "adversarial":
         mode_params["proposer"] = proposer
+        mode_params["review_policy"] = "independent_critique_v1"
     if mode == "vote":
         mode_params["choices"] = choices or []
     return payload

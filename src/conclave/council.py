@@ -407,6 +407,8 @@ class Council:
             choices=choices,
         )
         hit = cache_mod.load(key)
+        if hit is not None and mode == "adversarial" and (hit.mode != mode or hit.degraded):
+            hit = None
         if hit is not None:
             logger.info("cache hit for %s run (%s)", mode, key[:12])
             self._ensure_manifest(hit, mode)
@@ -414,6 +416,8 @@ class Council:
 
         result = await run()
         self._ensure_manifest(result, mode)
+        if mode == "adversarial" and result.degraded:
+            return result
         if result.primary_failed_over:
             logger.info(
                 "not caching %s run (%s): primary adjudicator failed for an infrastructure reason",
@@ -1257,6 +1261,8 @@ class Council:
                 temperature=self.temperature,
                 timeout=self.timeout,
             )
+            if role == "judge":
+                answer = answer.require_text()
             called.append(answer)
             is_last = index == len(chain)
             category = answer.failure_category
@@ -1504,6 +1510,9 @@ class Council:
 
     async def adversarial(self, prompt: str, proposer: str | None = None) -> CouncilResult:
         """Run propose -> refute -> verdict. See :func:`conclave.modes.run_adversarial`.
+
+        A distinct model must supply a usable critique before the judge runs.
+        Incomplete reviews return the attempts, set degraded and skip caching.
 
         ``proposer`` (friendly name) defaults to the first requested member.
         Cache-served when caching is enabled (``proposer`` is part of the key).

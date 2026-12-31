@@ -332,7 +332,10 @@ def _render_adversarial(result: CouncilResult) -> None:
         for crit in adv.critiques:
             console.print(_answer_panel(crit, border="yellow"))
 
-    if adv.verdict is not None:
+    console.print(f"Independent critiques: {adv.independent_critique_count}")
+    if adv.judge_is_proposer:
+        console.print("[yellow]The proposal and judgment used the same model.[/yellow]")
+    if adv.review_complete:
         console.print(
             Panel(
                 adv.verdict,
@@ -340,8 +343,9 @@ def _render_adversarial(result: CouncilResult) -> None:
                 border_style="green",
             )
         )
-    elif adv.verdict_error:
-        err_console.print(f"[yellow]No verdict: {adv.verdict_error}[/yellow]")
+    else:
+        reason = adv.verdict_error or "Incomplete adversarial review"
+        err_console.print(f"[yellow]No verdict: {reason}[/yellow]")
 
 
 def _render_elite(result: CouncilResult) -> None:
@@ -646,7 +650,8 @@ def ask(
     Exit codes:
 
     * 0 -- the run produced at least one usable member answer, the
-      judge/synthesizer step (when attempted) succeeded, and for Elite,
+      adversarial review (if requested) had an independent critique,
+      the judge/synthesizer step (when attempted) succeeded, and for Elite,
       ``decision_readiness`` is ``ready``. This now also covers a run
       adjudicated by a successor after a ``--synthesizer``/``synthesizer_chain``
       failover (DSE-1512): a successor answering is a clean pass, not a
@@ -658,7 +663,8 @@ def ask(
       parse the payload and detect the failure via the non-zero exit code.
     * 2 -- a usage/config error (unknown mode, or no members resolved).
     * 3 -- degraded (DSE-901): at least one member answered, but the
-      judge/synthesizer step failed -- ``CouncilResult.degraded`` is ``True``
+      review lacked an independent critique or the judge/synthesizer failed.
+      ``CouncilResult.degraded`` is ``True``
       (``synthesis_error`` or, in ``adversarial`` mode, ``adversarial.verdict_error``
       is set). Under ``--json`` the full JSON result -- including the top-level
       ``"degraded": true`` field -- is still emitted to stdout first. Kept
@@ -668,10 +674,8 @@ def ask(
       credit failure took out the judge while 4/5 members still answered, and the
       run exited 0 with ``adversarial.verdict`` silently ``null``). Not raised for
       Elite (its own readiness gate above already covers a failed
-      synthesis/verdict step with exit code 1). With a synthesizer chain
-      (DSE-1512), this now also means the WHOLE chain was exhausted -- every
-      candidate failed for an infrastructure reason -- rather than just the
-      lone synthesizer failing.
+      synthesis/verdict step with exit code 1). An exhausted synthesizer
+      chain also produces exit code 3 when usable member answers remain.
 
     ``--json`` also carries the top-level ``"primary_failed_over"`` field
     (DSE-1512, additive): ``true`` when, for any role, the declared primary

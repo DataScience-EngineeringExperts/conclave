@@ -562,6 +562,8 @@ async def run_adversarial(
        members and surfaces an actionable warning on ``CouncilResult.synthesis_error``
        (mirrored to the adversarial verdict so consumers reading either field see
        why the adversarial flow was skipped).
+    3. **Independent review.** Send only distinct independent critiques to
+       the judge. Without one, keep all replies and omit adjudication.
 
     Args:
         council: The :class:`Council` providing fan-out, config, and judge.
@@ -596,6 +598,7 @@ async def run_adversarial(
     failed_proposers: list[ModelAnswer] = []
     for cand_name, cand_model_id in order:
         attempt = (await council.fan_out([(cand_name, cand_model_id)], lambda _n, _m: base))[0]
+        attempt = attempt.require_text()
         result.answers.append(attempt)
         if attempt.ok:
             proposal = attempt
@@ -621,9 +624,10 @@ async def run_adversarial(
     tried = {a.name for a in failed_proposers} | {p_name}
     critics = [(n, m) for (n, m) in members if n not in tried]
     if critics:
-        adv.critiques = await council.fan_out(
+        replies = await council.fan_out(
             critics, _critic_messages_for(prompt, proposal.answer or "")
         )
+        adv.critiques = [reply.require_text() for reply in replies]
         result.answers.extend(adv.critiques)
 
     # Step 4: the judge weighs proposal vs critiques and issues a verdict.
@@ -717,7 +721,7 @@ async def _adversarial_judge(
     """Run the judge chain over the proposal + critiques, mutating ``adv``.
 
     Mirrors :meth:`conclave.council.Council._synthesize` short-circuit for
-    short-circuit (DSE-1512): the "proposal failed" gate is adversarial-specific
+    short-circuit (DSE-1512): the independent critique gate is adversarial-specific
     (nothing to judge without a proposal), but the keyed-chain check
     (:meth:`Council._chain_unkeyed_error`) and the adjudicate-then-record tail
     (:meth:`Council._adjudicate_and_record`) are the SAME shared methods
@@ -729,16 +733,17 @@ async def _adversarial_judge(
     before calling this (:func:`run_adversarial` calls
     :meth:`Council._ensure_manifest` immediately before this function).
     """
+    usable_critiques = adv.independent_critiques
+    if not usable_critiques:
+        adv.verdict_error = (
+            "Review incomplete. No usable independent critique from a different model. "
+            "Judge skipped."
+        )
+        return
+
     primary_id = council.config.resolve_model_id(council.synthesizer)
     adv.judge = council.synthesizer
     adv.judge_model_id = primary_id
-
-    if not adv.proposal.ok:
-        adv.verdict_error = (
-            f"proposal from '{adv.proposer}' failed ({adv.proposal.error}); no verdict produced"
-        )
-        logger.warning(adv.verdict_error)
-        return
 
     err = council._chain_unkeyed_error("judge", "returning proposal and critiques only")
     if err is not None:
@@ -747,13 +752,9 @@ async def _adversarial_judge(
         council._record_adjudication(result, council._skipped_attempts("judge"), [], phase="judge")
         return
 
-    usable_critiques = adv.successful_critiques
-    if usable_critiques:
-        critique_blocks = "\n\n".join(
-            f"### Critique from {c.name} ({c.model_id})\n{c.answer}" for c in usable_critiques
-        )
-    else:
-        critique_blocks = "(no usable critiques were produced)"
+    critique_blocks = "\n\n".join(
+        f"### Critique from {c.name} ({c.model_id})\n{c.answer}" for c in usable_critiques
+    )
 
     user_content = prompts.judge_user(
         prompt, adv.proposer, adv.proposal.answer or "", critique_blocks

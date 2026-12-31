@@ -209,6 +209,18 @@ class ModelAnswer(BaseModel):
         """True when the member returned a usable answer."""
         return self.error is None and self.answer is not None
 
+    def require_text(self) -> ModelAnswer:
+        """Record an empty role response as a failed attempt, preserving its usage."""
+        if self.error is not None or (self.answer or "").strip():
+            return self
+        return self.model_copy(
+            update={
+                "error": "Empty response",
+                "failure_category": "malformed_response",
+                "answer_id": None,
+            }
+        )
+
     @property
     def latency_ms(self) -> float:
         """Call latency in milliseconds, derived from :attr:`latency_s`."""
@@ -289,6 +301,11 @@ class DebateRound(BaseModel):
         return [a for a in self.answers if a.ok]
 
 
+def _model_key(model_id: str) -> str:
+    """Ignore the serving provider. Two routes to the same model are one voice."""
+    return model_id.split("/", 1)[-1].strip().casefold()
+
+
 class AdversarialResult(BaseModel):
     """The proposal/critique/verdict structure of an adversarial run.
 
@@ -315,7 +332,51 @@ class AdversarialResult(BaseModel):
     @property
     def successful_critiques(self) -> list[ModelAnswer]:
         """Critics that returned a usable critique."""
-        return [c for c in self.critiques if c.ok]
+        return [c for c in self.critiques if c.ok and (c.answer or "").strip()]
+
+    @property
+    def independent_critiques(self) -> list[ModelAnswer]:
+        """One usable critique per distinct model, excluding the actual proposer."""
+        proposal = self.proposal
+        model = _model_key(proposal.model_id)
+        if not model or not proposal.ok or not (proposal.answer or "").strip():
+            return []
+        seen = {model}
+        names = {proposal.name.strip().casefold(), self.proposer.strip().casefold()}
+        critics = []
+        for critique in self.successful_critiques:
+            key = _model_key(critique.model_id)
+            name = critique.name.strip().casefold()
+            if key and name and key not in seen and name not in names:
+                critics.append(critique)
+                seen.add(key)
+                names.add(name)
+        return critics
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def independent_critique_count(self) -> int:
+        """Distinct usable critics available to the judge."""
+        return len(self.independent_critiques)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def judge_is_proposer(self) -> bool | None:
+        """Whether the responding judge used the proposal model."""
+        judge_model = _model_key(self.judge_model_id or "")
+        if not judge_model or not (self.judge or "").strip() or not (self.verdict or "").strip():
+            return None
+        return _model_key(self.proposal.model_id) == judge_model
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def review_complete(self) -> bool:
+        """Require independent criticism and a usable judgment, including on reload."""
+        return bool(
+            self.independent_critiques
+            and not self.verdict_error
+            and self.judge_is_proposer is not None
+        )
 
 
 # DSE-1512 review — the uniform primary_failed_over rule. An outcome at the
@@ -490,7 +551,7 @@ class CouncilResult(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def degraded(self) -> bool:
-        """True when members answered but the judge/synthesizer step failed (DSE-901).
+        """True for incomplete adversarial review or a failed judge/synthesizer.
 
         Distinguishes "partial run: judge/synthesis failed" from a clean pass, so
         a verification gate that only checks ``CouncilResult`` fields (or the
@@ -500,8 +561,8 @@ class CouncilResult(BaseModel):
         judge/synthesizer failed, ``adversarial.verdict`` was ``null``, and the
         CLI still exited 0.
 
-        ``True`` whenever either of the two fields the judge/synthesizer path
-        writes on failure is set:
+        An adversarial run also requires an independent critique and a usable
+        verdict. This is recomputed even for saved results. Other failures include:
 
         * ``synthesis_error`` is non-``None`` (``synthesize``/``debate``/``elite``
           modes, and mirrored into ``adversarial`` mode's top-level fields too); or
@@ -510,7 +571,7 @@ class CouncilResult(BaseModel):
           mirroring to ``synthesis_error``).
 
         Always ``False`` for ``raw``/``vote`` runs, where the judge/synthesizer is
-        never invoked, and for any run where it ran and succeeded. Because
+        never invoked. Because
         ``synthesis_error`` is also set when a run has zero usable member answers
         (nothing to synthesize), that harder failure is *also* ``degraded=True``
         here; the CLI's exit-code contract gives that case its own, more severe
@@ -523,9 +584,9 @@ class CouncilResult(BaseModel):
         """
         if self.synthesis_error:
             return True
-        if self.adversarial is not None and self.adversarial.verdict_error:
-            return True
-        return False
+        if self.adversarial is not None:
+            return not self.adversarial.review_complete
+        return self.mode == "adversarial"
 
     @computed_field  # type: ignore[prop-decorator]
     @property
