@@ -157,6 +157,7 @@ def build_identity(
     members: list[tuple[str, str]],
     synthesizer: str | None,
     synthesizer_model_id: str | None,
+    max_output_tokens: int | None = None,
     temperature: float,
     timeout: float = 120.0,
     rounds: int | None = None,
@@ -209,7 +210,11 @@ def build_identity(
         # The full ordered failover ladder (DSE-1512); a chain of one is
         # byte-for-byte equivalent to the legacy "synthesizer" pair above.
         "synthesizer_chain": [[name, model_id] for name, model_id in chain],
-        "generation": {"temperature": temperature, "timeout": timeout},
+        "generation": {
+            "temperature": temperature,
+            "timeout": timeout,
+            **({"max_output_tokens": max_output_tokens} if max_output_tokens is not None else {}),
+        },
         "extract_verdict": extract_verdict,
         "endpoint_fingerprints": {
             prefix: _endpoint_fingerprint(url)
@@ -241,6 +246,7 @@ def make_key(
     members: list[tuple[str, str]],
     synthesizer: str | None,
     synthesizer_model_id: str | None,
+    max_output_tokens: int | None = None,
     temperature: float,
     timeout: float = 120.0,
     rounds: int | None = None,
@@ -303,6 +309,7 @@ def make_key(
         synthesizer=synthesizer,
         synthesizer_model_id=synthesizer_model_id,
         temperature=temperature,
+        max_output_tokens=max_output_tokens,
         timeout=timeout,
         rounds=rounds,
         proposer=proposer,

@@ -329,7 +329,7 @@ live in `registry.DEFAULT_MODELS` / `registry.PROVIDER_ENV_VARS` and are overrid
 | Mistral | `mistral` | `mistral/mistral-large-latest` | `MISTRAL_API_KEY` | BUILT |
 | Together | `together` | `together/meta-llama/Llama-3.3-70B-Instruct-Turbo` | `TOGETHER_API_KEY` | BUILT |
 | *(any provider known to an adapter)* | *raw id as name* | *passed through verbatim* | *adapter's provider env var* | SUPPORTED (untyped) |
-| *(any OpenAI-compatible endpoint)* | *config `endpoints:` entry* | *your model id* | *the endpoint's `api_key_env`* | SUPPORTED (config-only) |
+| *(any OpenAI-compatible endpoint)* | *config `endpoints:` entry* | *your model id* | *the endpoint's `env_var`* | SUPPORTED (config-only) |
 
 All nine first-class providers are **direct vendor key → direct vendor endpoint** (no
 aggregator/router, per §11). Groq/DeepSeek/Mistral/Together (issue #5) are OpenAI-compatible,
@@ -337,10 +337,19 @@ served by `OpenAICompatAdapter`; aggregators/routers (e.g. OpenRouter) are delib
 promoted — they stay config-only via `endpoints:`, keeping no-middleman intact. **Default
 synthesizer:** `claude`. **Default council:** all nine. Unknown names pass through verbatim
 (adapter-recognized prefix, "attempt and catch"); a wholly new OpenAI-compatible vendor needs
-no code — a `config.yml` `endpoints:` entry (base URL + `api_key_env`) makes it a first-class
+no code — a `config.yml` `endpoints:` entry (full completions URL + `env_var`) makes it a first-class
 member (§6). Further first-class defaults remain Roadmap, §9.
 
 ---
+
+### Optional scientific review profiles
+
+The [science profile](science.md) adds versioned aliases without expanding the default council.
+It separates metadata discovery, local contract comparison and inference. Discovery reads
+only built-in catalog destinations. A new listing cannot change a pinned model.
+The buffered Responses and Converse adapters select their own wire formats while keeping
+the common answer interface. The review lead may be a member. Independent evaluation
+must use a separate blinded grader. Model availability and reviewer quality require separate evidence.
 
 ## 6. Architecture
 
@@ -381,7 +390,7 @@ partial-failure resilience is structural (failures become `ModelAnswer.error` da
 run-aborting exceptions); structured + stable results (`models.py` field names are a
 deliberate downstream contract, e.g. for mcp-warden). **Extension is cheap:** a new provider
 family is one registration in `adapters/__init__.py`; a new OpenAI-compatible endpoint is
-config-only (`endpoints:` entry — base URL + key-env-var *name*), served by
+config-only (`endpoints:` entry — full completions URL + key-env-var *name*), served by
 `OpenAICompatAdapter` with no code change. The key value is read by name at call time and
 never stored, logged, or serialized (§3).
 

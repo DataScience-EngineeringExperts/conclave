@@ -23,6 +23,23 @@ from conclave.provider_catalog import ProviderCapabilities
 # Per-model capabilities for the 9 built-in models. Keys are full model ids
 # (provider-prefixed), matching conclave.registry.DEFAULT_MODELS.values().
 STATIC_CATALOG: dict[str, ProviderCapabilities] = {
+    # Buffered Responses API and Messages native JSON for the pinned science panel.
+    "openai/gpt-6.3-astra": ProviderCapabilities(
+        supports_temperature=False,
+        supports_top_p=False,
+        supports_streaming=False,
+        supports_structured_output=True,
+    ),
+    **{
+        f"anthropic/{model}": ProviderCapabilities(
+            supports_temperature=False, supports_top_p=False, supports_structured_output=True
+        )
+        for model in ("claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6")
+    },
+    **{
+        f"fireworks/accounts/fireworks/models/{model}": ProviderCapabilities()
+        for model in ("glm-5p4", "kimi-k3p1-pro", "qwen3p8-max", "minimax-m4")
+    },
     # OpenAI gpt-4.1: native json_schema response_format. Not a reasoning model.
     "openai/gpt-4.1": ProviderCapabilities(
         supports_structured_output=True,

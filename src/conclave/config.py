@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, Field
@@ -53,6 +53,7 @@ class CustomEndpoint(BaseModel):
 
     completions_url: str
     env_var: str
+    protocol: Literal["chat", "bedrock-converse"] = "chat"
 
 
 class ConclaveConfig(BaseModel):
@@ -90,6 +91,7 @@ class ConclaveConfig(BaseModel):
     synthesizer: str = DEFAULT_SYNTHESIZER
     synthesizer_chain: list[str] = Field(default_factory=list)
     endpoints: dict[str, CustomEndpoint] = Field(default_factory=dict)
+    max_output_tokens: int | None = Field(default=None, gt=0, strict=True)
     cache: bool = False
     converge_threshold: float | None = None
 
@@ -260,6 +262,7 @@ def _load_config_uncached(path: Path) -> ConclaveConfig:
         synthesizer=synthesizer,
         synthesizer_chain=synthesizer_chain,
         endpoints=endpoints,
+        max_output_tokens=raw.get("max_output_tokens"),
         cache=cache,
         converge_threshold=converge_threshold,
     )

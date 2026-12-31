@@ -401,3 +401,18 @@ async def test_too_small_cell_budget_fails_before_any_call() -> None:
             )
 
         assert client.calls == []
+
+
+@pytest.mark.parametrize(
+    ("condition", "stage"), [("revision_only", "revision"), ("critique_only", "critique")]
+)
+async def test_total_intervention_failure_stops_before_synthesis(condition, stage):
+    roster = _roster()
+    client = RecordingSequentialClient(
+        fail_stages=[(stage, member.provider_id) for member in roster]
+    )
+    with pytest.raises(ValueError, match=stage):
+        await execute_live_condition(
+            condition, task=_task(), roster=roster, cell_ceiling=6144, client=client
+        )
+    assert all(c.stage != "synthesis" for c in client.calls)

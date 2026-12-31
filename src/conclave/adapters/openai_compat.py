@@ -247,7 +247,11 @@ class OpenAICompatAdapter:
                 f"choices[0].message.content ({type(exc).__name__})"
             ) from exc
 
-        if not content:
+        if choices[0].get("finish_reason") in ("length", "content_filter"):
+            raise ProviderError(
+                f"{self.prefix}: incomplete or refused answer", category="malformed_response"
+            )
+        if not isinstance(content, str) or not content.strip():
             raise ProviderError(f"{self.prefix}: empty response (no message content)")
 
         usage = _parse_usage(payload.get("usage"))
@@ -344,6 +348,11 @@ class OpenAICompatAdapter:
         text = ""
         choices = chunk.get("choices")
         if isinstance(choices, list) and choices:
+            if isinstance(choices[0], dict) and choices[0].get("finish_reason") in (
+                "length",
+                "content_filter",
+            ):
+                raise ProviderError(f"{self.prefix}: incomplete or refused stream")
             delta = choices[0].get("delta") if isinstance(choices[0], dict) else None
             if isinstance(delta, dict):
                 content = delta.get("content")

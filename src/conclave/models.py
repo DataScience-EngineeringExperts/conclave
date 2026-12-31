@@ -198,6 +198,8 @@ class ModelAnswer(BaseModel):
     usage: TokenUsage | None = None
     error: str | None = None
     answer_id: str | None = None
+    # Parameters actually emitted, used only to construct the per-call receipt.
+    sent_settings: dict[str, float] | None = Field(default=None, exclude=True)
     warnings: list[str] = Field(default_factory=list)
     failure_category: FailureCategory | None = None
     http_status: int | None = None

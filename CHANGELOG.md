@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-30
+
+### Scientific review
+
+- Added optional three- and five-member profiles, catalog discovery and local OpenAPI and model-list comparisons.
+- Added buffered GPT-6 Responses and opt-in Bedrock Converse support. Updated Messages settings for recent Claude models.
+- Added per-call output ceilings and panel-aware evaluation planning. Incomplete responses and failed critique or revision phases can no longer pass as complete reviews.
+
 ### Added
 
 - **Adjudication succession (DSE-1512).** The synthesizer, debate consolidator, adversarial
@@ -304,7 +312,9 @@ on top of v0.3.0.
   exit-code contract and httpx client lifecycle hardening; transport/CLI/logging
   test backfill; first public release with community files.
 
-[Unreleased]: https://github.com/DataScience-EngineeringExperts/conclave/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/DataScience-EngineeringExperts/conclave/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/DataScience-EngineeringExperts/conclave/compare/v1.3.0...v1.4.0
+[1.3.0]: https://github.com/DataScience-EngineeringExperts/conclave/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/DataScience-EngineeringExperts/conclave/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/DataScience-EngineeringExperts/conclave/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/DataScience-EngineeringExperts/conclave/compare/v0.3.0...v1.0.0

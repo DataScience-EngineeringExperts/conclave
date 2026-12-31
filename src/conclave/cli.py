@@ -1,6 +1,8 @@
 """conclave command-line interface.
 
-Three commands:
+Commands:
+
+* ``conclave science`` -- print a standalone review profile or list available models.
 
 * ``conclave ask "<prompt>" --council grok,gemini,claude --mode synthesize``
   Modes: ``synthesize`` (default), ``raw``, ``debate`` (``--rounds N``),
@@ -28,13 +30,15 @@ from .config import load_config
 from .council import Council
 from .eval_cli import app as eval_app
 from .models import CouncilResult, StreamEvent
-from .registry import DEFAULT_MODELS, key_present, key_source
+from .registry import DEFAULT_MODELS, key_present, key_source, provider_prefix, required_env_vars
+from .science import app as science_app
 
 app = typer.Typer(
     add_completion=False,
     help="Bring-your-own-keys multi-model council. Fan a prompt to N models.",
 )
 app.add_typer(eval_app, name="eval")
+app.add_typer(science_app, name="science")
 console = Console()
 err_console = Console(stderr=True)
 
@@ -819,9 +823,14 @@ def providers() -> None:
     table.add_column("env var")
 
     for name, model_id in sorted(cfg.models.items()):
-        present = key_present(model_id)
+        endpoint = cfg.endpoints.get(provider_prefix(model_id))
+        if endpoint and not required_env_vars(model_id):
+            present = bool(os.environ.get(endpoint.env_var, "").strip())
+            source = endpoint.env_var if present else "[dim]-[/dim]"
+        else:
+            present = key_present(model_id)
+            source = key_source(model_id) or "[dim]-[/dim]"
         mark = "[green]✓[/green]" if present else "[red]✗[/red]"
-        source = key_source(model_id) or "[dim]-[/dim]"
         table.add_row(name, model_id, mark, source)
 
     console.print(table)

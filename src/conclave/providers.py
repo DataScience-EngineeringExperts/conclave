@@ -80,7 +80,9 @@ def receipt_from_answer(
         name=answer.name,
         provider=provider_prefix(answer.model_id),
         model_id=answer.model_id,
-        generation_settings={"temperature": temperature, "timeout": timeout},
+        generation_settings=answer.sent_settings
+        if answer.sent_settings is not None
+        else {"temperature": temperature, "timeout": timeout},
         latency_ms=answer.latency_ms,
         usage=answer.usage,
         # Keep the compatibility field, but store only the bounded category. Raw
@@ -107,6 +109,24 @@ def _receipt_error_category(error: str) -> ReceiptErrorCategory:
     if any(token in scrubbed for token in ("connection", "network", "transport", "dns")):
         return "transport"
     return "provider_error"
+
+
+def _sent_settings(body: dict, timeout: float) -> dict[str, float]:
+    settings = {"timeout": timeout}
+    options = body.get("generationConfig", body.get("inferenceConfig", body))
+    if "temperature" in options:
+        settings["temperature"] = options["temperature"]
+    for field in (
+        "max_output_tokens",
+        "max_tokens",
+        "max_completion_tokens",
+        "maxOutputTokens",
+        "maxTokens",
+    ):
+        if field in options:
+            settings["max_output_tokens"] = options[field]
+            break
+    return settings
 
 
 def _resolve_key(adapter: ProviderAdapter) -> str | None:
@@ -206,7 +226,9 @@ async def call_model(
             timeout,
             api_key,
             output_contract=output_contract,
-            max_output_tokens=max_output_tokens,
+            max_output_tokens=max_output_tokens
+            if max_output_tokens is not None
+            else resolved_config.max_output_tokens,
         )
         status, payload = await transport.post_json(url, headers, body, timeout)
         text, usage = adapter.parse_response(status, payload)
@@ -219,6 +241,7 @@ async def call_model(
             latency_s=latency,
             usage=usage,
             answer_id=stable_answer_id(name, model_id, text),
+            sent_settings=_sent_settings(body, timeout),
         )
     except (ProviderError, TransportError) as exc:
         latency = time.perf_counter() - started
@@ -354,7 +377,9 @@ async def call_model_stream(
             timeout=timeout,
             config=resolved_config,
             output_contract=output_contract,
-            max_output_tokens=max_output_tokens,
+            max_output_tokens=max_output_tokens
+            if max_output_tokens is not None
+            else resolved_config.max_output_tokens,
         )
         if answer.answer:
             yield answer.answer
@@ -386,7 +411,9 @@ async def call_model_stream(
             timeout,
             api_key,
             output_contract=output_contract,
-            max_output_tokens=max_output_tokens,
+            max_output_tokens=max_output_tokens
+            if max_output_tokens is not None
+            else resolved_config.max_output_tokens,
         )
         async for event, data in transport.stream_sse(url, headers, body, timeout):
             delta = adapter.parse_sse_event(event, data)
@@ -396,6 +423,9 @@ async def call_model_stream(
             usage = _merge_usage(usage, delta.usage)
             if delta.done:
                 break
+        else:
+            if parts and adapter.prefix != "gemini":
+                raise ProviderError("Stream closed without a completion marker")
 
         text = "".join(parts)
         latency = time.perf_counter() - started
@@ -418,6 +448,7 @@ async def call_model_stream(
             latency_s=latency,
             usage=usage,
             answer_id=stable_answer_id(name, model_id, text),
+            sent_settings=_sent_settings(body, timeout),
         )
     except (ProviderError, TransportError) as exc:
         # Mid-stream failure: preserve any partial text already collected, set
